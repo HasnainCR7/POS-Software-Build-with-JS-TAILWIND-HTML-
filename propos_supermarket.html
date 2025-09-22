@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ProPOS — Supermarket (Light & Dark)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --accent-teal: #0ea5a4;
+      --accent-yellow:#f59e0b;
+      --card: rgba(255,255,255,0.06);
+      --glass: rgba(255,255,255,0.04);
+    }
+    body { font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .btn-accent { background: linear-gradient(90deg,var(--accent-teal), #06b6d4); color: white; }
+    .smooth { transition: all 220ms cubic-bezier(.2,.9,.3,1); }
+    .product-card { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); box-shadow: 0 8px 24px rgba(2,6,23,0.45); position:relative; overflow:visible; }
+    .dropzone { border: 2px dashed rgba(255,255,255,0.06); border-radius: 12px; }
+    .hidden { display:none; }
+
+    /* hover actions */
+    .card-actions { position:absolute; top:10px; right:10px; display:flex; gap:8px; opacity:0; transform:translateY(-4px); transition: all 180ms ease; }
+    .product-card:hover .card-actions { opacity:1; transform:translateY(0); }
+
+    /* delete button styling */
+    .btn-delete { background: rgba(255,255,255,0.06); color: #fff; width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid rgba(255,255,255,0.04); }
+    .btn-delete:hover { transform:scale(1.05); background: rgba(255,80,80,0.95); color:white; }
+
+    /* Light theme overrides */
+    .light { --card: rgba(255,255,255,0.9); --glass: rgba(255,255,255,0.6); --body-bg: #f7fafc; --text: #0f172a; --muted: #475569; }
+    .light .product-card { box-shadow: 0 6px 18px rgba(12,17,43,0.06); background: white; }
+    .light .btn-accent { background: linear-gradient(90deg,#06b6d4,#06b6d4); }
+
+    /* Dark theme overrides */
+    .dark { --card: rgba(8,10,20,0.6); --glass: rgba(255,255,255,0.02); --body-bg: linear-gradient(180deg,#071027,#081029); --text: #e6eef6; --muted: #9fb3c8; }
+    .dark .product-card { box-shadow: 0 8px 30px rgba(3,7,18,0.7); background: linear-gradient(180deg, rgba(15,23,42,0.28), rgba(4,10,20,0.22)); }
+
+    @media print {
+      body * { visibility: hidden; }
+      #checkoutScreen, #checkoutScreen * { visibility: visible; }
+      #checkoutScreen { position: absolute; left: 0; top: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body class="light min-h-screen text-slate-900" id="appRoot">
+
+  <div class="max-w-7xl mx-auto px-4 py-6">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold" id="storeName">ProPOS — Supermarket</h1>
+        <div class="text-sm text-slate-500" id="storeTag">Professional supermarket checkout</div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="text-sm text-slate-500 mr-4" id="clockSmall">--:--:--</div>
+
+        <button id="themeToggle" class="px-3 py-2 rounded-md smooth border border-slate-200">Dark</button>
+        <button id="viewTxns" class="px-3 py-2 rounded-md smooth border border-slate-200">Transactions</button>
+        <button id="seedBtn" class="px-3 py-2 rounded-md smooth btn-accent">Seed Sample</button>
+      </div>
+    </header>
+
+    <!-- App layout -->
+    <div id="mainView" class="grid grid-cols-12 gap-6">
+      <!-- Inventory area -->
+      <section class="col-span-8">
+        <div class="flex items-center gap-3 mb-4">
+          <input id="search" placeholder="Search product or paste barcode and press Enter" class="flex-1 p-3 rounded-lg border border-slate-200 smooth" />
+          <select id="categoryFilter" class="p-3 rounded-lg border border-slate-200 smooth">
+            <option value="all">All categories</option>
+          </select>
+          <button id="openAdd" class="px-4 py-2 rounded-lg btn-accent smooth">Add product</button>
+        </div>
+
+        <div id="inventoryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- product cards go here -->
+        </div>
+      </section>
+
+      <!-- Cart area -->
+      <aside class="col-span-4">
+        <div class="p-4 rounded-lg product-card">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Cart</h2>
+            <div class="text-sm text-slate-400" id="cartCount">0 items</div>
+          </div>
+
+          <div id="cartList" class="space-y-3 max-h-[48vh] overflow-auto pb-2"></div>
+
+          <div class="mt-4 space-y-2">
+            <div class="flex justify-between"><div class="text-sm text-slate-500">Subtotal</div><div class="font-medium">$<span id="subtotal">0.00</span></div></div>
+            <div class="flex justify-between"><div class="text-sm text-slate-500">Discount</div><div class="font-medium">- $<span id="discountVal">0.00</span></div></div>
+            <div class="flex justify-between"><div class="text-sm text-slate-500">Tax (12%)</div><div class="font-medium">$<span id="taxVal">0.00</span></div></div>
+            <div class="flex justify-between text-xl font-semibold pt-2 border-t"><div>Total</div><div>$<span id="totalVal">0.00</span></div></div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-2 gap-2">
+            <input id="discountInput" type="number" placeholder="Discount $" class="p-2 rounded border border-slate-200" />
+            <select id="payMethod" class="p-2 rounded border border-slate-200">
+              <option>Cash</option><option>Card</option><option>Mobile</option>
+            </select>
+          </div>
+
+          <div class="mt-4 flex gap-2">
+            <button id="clearCartBtn" class="flex-1 p-2 rounded bg-red-600 text-white">Clear</button>
+            <button id="checkoutBtn" class="flex-1 p-2 rounded btn-accent text-white">Checkout</button>
+          </div>
+
+          <div class="mt-3 flex gap-2">
+            <button id="printBtn" class="flex-1 p-2 rounded border border-slate-200">Print</button>
+            <button id="exportBtn" class="flex-1 p-2 rounded border border-slate-200">Export</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Transactions / Footer area -->
+    <div id="txnsView" class="mt-6 hidden">
+      <h3 class="text-lg font-semibold mb-2">Transactions</h3>
+      <div id="txnsList" class="space-y-2 max-h-48 overflow-auto p-3 rounded border"></div>
+    </div>
+  </div>
+
+  <!-- Checkout View (same page) -->
+  <div id="checkoutScreen" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-40">
+    <div class="w-[920px] bg-white rounded-lg p-6 shadow-lg">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <h2 class="text-2xl font-semibold">Checkout</h2>
+          <div class="text-sm text-slate-500">Finalize payment and print receipt</div>
+        </div>
+        <button id="backToPOS" class="px-3 py-2 rounded border">Back</button>
+      </div>
+
+      <div class="grid grid-cols-12 gap-4">
+        <div class="col-span-7">
+          <div class="border rounded p-3 max-h-[56vh] overflow-auto">
+            <div id="checkoutItems" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <div class="col-span-5">
+          <div class="p-4 rounded product-card">
+            <div class="flex justify-between mb-2"><div>Subtotal</div><div>$<span id="co_sub">0.00</span></div></div>
+            <div class="flex justify-between mb-2"><div>Discount</div><div>-$<span id="co_disc">0.00</span></div></div>
+            <div class="flex justify-between mb-2"><div>Tax (12%)</div><div>$<span id="co_tax">0.00</span></div></div>
+            <div class="flex justify-between mt-3 text-xl font-semibold"><div>Total</div><div>$<span id="co_total">0.00</span></div></div>
+
+            <div class="mt-4">
+              <label class="text-sm">Payment method</label>
+              <select id="co_method" class="w-full p-2 rounded border mt-1">
+                <option>Cash</option><option>Card</option><option>Mobile</option>
+              </select>
+            </div>
+
+            <div class="mt-3">
+              <label class="text-sm">Amount tendered</label>
+              <input id="co_tender" type="number" step="0.01" class="w-full p-2 rounded border mt-1" />
+              <div class="flex justify-between mt-2">
+                <div class="text-sm text-slate-500">Change due</div>
+                <div class="font-semibold">$<span id="co_change">0.00</span></div>
+              </div>
+            </div>
+
+            <div class="mt-4 flex gap-2">
+              <button id="confirmPay" class="flex-1 py-2 rounded btn-accent text-white">Confirm & Print</button>
+              <button id="cancelCheckout" class="flex-1 py-2 rounded border">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Add / Edit Modal -->
+  <div id="modal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-lg p-5 w-96 shadow-lg">
+      <h3 class="text-lg font-semibold mb-2" id="modalTitle">Add product</h3>
+      <input id="m_name" placeholder="Product name" class="w-full p-2 border rounded mb-2" />
+      <input id="m_price" placeholder="Price" type="number" class="w-full p-2 border rounded mb-2" />
+      <input id="m_category" placeholder="Category (eg. Groceries)" class="w-full p-2 border rounded mb-2" />
+      <input id="m_url" placeholder="Image URL (optional)" class="w-full p-2 border rounded mb-2" />
+      <div class="dropzone p-3 text-center mb-2" id="dropzone">Drag & drop image here or click to pick</div>
+      <input type="file" id="fileInput" accept="image/*" class="hidden" />
+      <img id="m_preview" src="" alt="preview" class="w-full h-36 object-cover rounded mb-2 hidden" />
+      <div class="flex justify-end gap-2">
+        <button id="m_cancel" class="px-3 py-2 rounded border">Cancel</button>
+        <button id="m_save" class="px-3 py-2 rounded btn-accent text-white">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sounds -->
+  <audio id="sndAdd" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+  <audio id="sndRemove" src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg"></audio>
+  <audio id="sndCheckout" src="https://actions.google.com/sounds/v1/cartoon/slide_whistle_to_drum_hit.ogg"></audio>
+
+<script>
+/* ========= PROPOS: Supermarket Single File (updated with hover-delete) ========== */
+
+const KEY_INV = 'propos_inv_v2';
+const KEY_CART = 'propos_cart_v2';
+const KEY_TXN = 'propos_txn_v2';
+
+let inventory = JSON.parse(localStorage.getItem(KEY_INV) || 'null');
+let cart = JSON.parse(localStorage.getItem(KEY_CART) || 'null') || [];
+let txns = JSON.parse(localStorage.getItem(KEY_TXN) || 'null') || [];
+
+const appRoot = document.getElementById('appRoot');
+const inventoryGrid = document.getElementById('inventoryGrid');
+const categoryFilter = document.getElementById('categoryFilter');
+const search = document.getElementById('search');
+
+if(!inventory){
+  inventory = [
+    { id: genId(), name:'1kg Basmati Rice', price: 24.99, category:'Groceries', image:'https://images.unsplash.com/photo-1605460375648-278bcbd579a6?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+    { id: genId(), name:'2L Cooking Oil', price: 12.50, category:'Groceries', image:'https://images.unsplash.com/photo-1586201375761-83865001e1f9?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+    { id: genId(), name:'Detergent Powder 3kg', price: 18.00, category:'Household', image:'https://images.unsplash.com/photo-1582719478250-1f6b0d3f7e1d?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+    { id: genId(), name:'Milk 1L', price: 1.99, category:'Dairy', image:'https://images.unsplash.com/photo-1585238342028-6d3a5e5b7c7b?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+    { id: genId(), name:'Toothpaste 100g', price: 3.00, category:'Personal Care', image:'https://images.unsplash.com/photo-1583947582886-3b0c2f8ee8a8?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+  ];
+  localStorage.setItem(KEY_INV, JSON.stringify(inventory));
+}
+
+// UTIL
+function genId(){ return 'p_'+Date.now()+'_'+Math.floor(Math.random()*9999); }
+function fmt(n){ return Number(n||0).toFixed(2); }
+function saveAll(){ localStorage.setItem(KEY_INV, JSON.stringify(inventory)); localStorage.setItem(KEY_CART, JSON.stringify(cart)); localStorage.setItem(KEY_TXN, JSON.stringify(txns)); }
+
+// CLOCK
+const clockSmall = document.getElementById('clockSmall');
+function tick(){ clockSmall.textContent = new Date().toLocaleTimeString(); }
+setInterval(tick,1000); tick();
+
+// THEME toggle
+const themeToggle = document.getElementById('themeToggle');
+let isDark = false;
+themeToggle.addEventListener('click', ()=>{
+  isDark = !isDark;
+  if(isDark){ document.body.classList.remove('light'); document.body.classList.add('dark'); themeToggle.textContent='Light'; }
+  else { document.body.classList.remove('dark'); document.body.classList.add('light'); themeToggle.textContent='Dark'; }
+});
+
+// RENDERING
+function renderCategories(){
+  const set = new Set(inventory.map(i=>i.category || 'General'));
+  categoryFilter.innerHTML = '<option value="all">All categories</option>' + Array.from(set).sort().map(c=>`<option value="${c}">${c}</option>`).join('');
+}
+function renderInventory(){
+  inventoryGrid.innerHTML = '';
+  const q = (search.value || '').trim().toLowerCase();
+  const cat = categoryFilter.value || 'all';
+  let items = inventory.slice();
+  if(cat !== 'all') items = items.filter(i => (i.category||'General') === cat);
+  if(q) items = items.filter(i => i.name.toLowerCase().includes(q) || (i.barcode||'').includes(q));
+  if(items.length === 0){
+    inventoryGrid.innerHTML = `<div class="p-6 text-center text-slate-400 col-span-full">No products found</div>`;
+    renderCategories();
+    return;
+  }
+  items.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'p-3 rounded-lg product-card smooth flex flex-col';
+    el.innerHTML = `
+      <div class="card-actions">
+        <button class="btn-delete smooth" title="Delete product" onclick="deleteProduct('${p.id}')">🗑</button>
+      </div>
+      <div class="h-36 rounded overflow-hidden mb-3 bg-cover bg-center" style="background-image:url('${p.image || ''}');"></div>
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="font-semibold text-base">${escapeHTML(p.name)}</div>
+          <div class="text-xs text-slate-400">${escapeHTML(p.category || 'General')}</div>
+        </div>
+        <div class="text-lg font-semibold">$${fmt(p.price)}</div>
+      </div>
+      <div class="mt-3 flex gap-2">
+        <button class="flex-1 py-2 rounded-lg btn-accent smooth" onclick="addToCart('${p.id}')">Add</button>
+        <button class="py-2 px-3 rounded-lg border" onclick="openEdit('${p.id}')">Edit</button>
+      </div>
+    `;
+    inventoryGrid.appendChild(el);
+  });
+  renderCategories();
+}
+
+// CART logic
+const cartList = document.getElementById('cartList');
+function renderCart(){
+  cartList.innerHTML = '';
+  if(cart.length === 0){ cartList.innerHTML = '<div class="text-slate-400">Cart is empty</div>'; document.getElementById('cartCount').textContent = '0 items'; updateTotals(); return; }
+  cart.forEach((c, idx) => {
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-between p-2 rounded border';
+    row.innerHTML = `
+      <div>
+        <div class="font-medium">${escapeHTML(c.name)}</div>
+        <div class="text-xs text-slate-500">$${fmt(c.price)} × ${c.qty}</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="px-2 py-1 border rounded" onclick="changeQty('${c.id}', -1)">-</button>
+        <div class="w-6 text-center">${c.qty}</div>
+        <button class="px-2 py-1 border rounded" onclick="changeQty('${c.id}', 1)">+</button>
+        <button class="px-2 py-1 rounded bg-red-600 text-white" onclick="removeFromCart('${c.id}')">Remove</button>
+      </div>
+    `;
+    cartList.appendChild(row);
+  });
+  document.getElementById('cartCount').textContent = `${cart.reduce((s,i)=>s+i.qty,0)} items`;
+  updateTotals();
+}
+
+function updateTotals(){
+  const sub = cart.reduce((s,i)=> s + (Number(i.price||0) * i.qty), 0);
+  const disc = parseFloat(document.getElementById('discountInput').value || 0);
+  const tax = sub * 0.12;
+  const total = Math.max(0, sub - disc + tax);
+  document.getElementById('subtotal').textContent = fmt(sub);
+  document.getElementById('discountVal').textContent = fmt(disc);
+  document.getElementById('taxVal').textContent = fmt(tax);
+  document.getElementById('totalVal').textContent = fmt(total);
+}
+
+// CART actions
+function addToCart(pid){
+  const prod = inventory.find(x=>x.id===pid);
+  if(!prod) return;
+  const exist = cart.find(c=>c.id===pid);
+  if(exist) exist.qty += 1; else cart.push({ id: prod.id, name: prod.name, price: prod.price, qty:1 });
+  saveAll();
+  renderCart();
+  play('sndAdd');
+}
+function changeQty(id, delta){
+  const it = cart.find(c=>c.id===id);
+  if(!it) return;
+  it.qty = Math.max(1, it.qty + delta);
+  saveAll(); renderCart();
+}
+function removeFromCart(id){
+  cart = cart.filter(c=>c.id!==id);
+  saveAll(); renderCart(); play('sndRemove');
+}
+function clearCart(){
+  if(!confirm('Clear cart?')) return;
+  cart = []; saveAll(); renderCart();
+}
+
+// DELETE product (instant, no confirm) — removes from inventory and cart, plays sound
+function deleteProduct(id){
+  // remove from inventory
+  inventory = inventory.filter(p => p.id !== id);
+  // remove from cart if present
+  cart = cart.filter(c => c.id !== id);
+  saveAll();
+  renderInventory();
+  renderCart();
+  play('sndRemove');
+}
+
+// EDIT / ADD product modal
+const modal = document.getElementById('modal');
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+let editing = null;
+
+document.getElementById('openAdd').addEventListener('click', ()=> openAdd());
+document.getElementById('m_cancel').addEventListener('click', closeModal);
+
+dropzone.addEventListener('click', ()=> fileInput.click());
+dropzone.addEventListener('dragover', e=>{ e.preventDefault(); dropzone.classList.add('bg-slate-50') });
+dropzone.addEventListener('dragleave', e=>{ dropzone.classList.remove('bg-slate-50') });
+dropzone.addEventListener('drop', e=>{ e.preventDefault(); dropzone.classList.remove('bg-slate-50'); const f = e.dataTransfer.files[0]; if(f) readFile(f); });
+fileInput.addEventListener('change', e=>{ const f = e.target.files[0]; if(f) readFile(f); });
+
+function readFile(f){
+  const fr = new FileReader();
+  fr.onload = ()=> {
+    document.getElementById('m_preview').src = fr.result;
+    document.getElementById('m_preview').classList.remove('hidden');
+    document.getElementById('m_url').value = fr.result;
+  };
+  fr.readAsDataURL(f);
+}
+
+function openAdd(){
+  editing = null;
+  document.getElementById('modalTitle').textContent = 'Add product';
+  document.getElementById('m_name').value=''; document.getElementById('m_price').value=''; document.getElementById('m_category').value='Groceries'; document.getElementById('m_url').value=''; document.getElementById('m_preview').classList.add('hidden');
+  modal.classList.remove('hidden'); modal.style.display='flex';
+}
+function openEdit(pid){
+  const p = inventory.find(x=>x.id===pid); if(!p) return;
+  editing = pid;
+  document.getElementById('modalTitle').textContent = 'Edit product';
+  document.getElementById('m_name').value = p.name;
+  document.getElementById('m_price').value = p.price;
+  document.getElementById('m_category').value = p.category;
+  document.getElementById('m_url').value = p.image || '';
+  if(p.image){ document.getElementById('m_preview').src = p.image; document.getElementById('m_preview').classList.remove('hidden'); }
+  else document.getElementById('m_preview').classList.add('hidden');
+  modal.classList.remove('hidden'); modal.style.display='flex';
+}
+document.getElementById('m_save').addEventListener('click', ()=>{
+  const name = document.getElementById('m_name').value.trim();
+  const price = parseFloat(document.getElementById('m_price').value) || 0;
+  const category = document.getElementById('m_category').value.trim() || 'General';
+  const image = document.getElementById('m_url').value.trim();
+  if(!name) return alert('Name is required');
+  if(editing){
+    const p = inventory.find(x=>x.id===editing); if(!p) return;
+    p.name = name; p.price = price; p.category = category; p.image = image;
+  } else {
+    inventory.unshift({ id: genId(), name, price, category, image });
+  }
+  saveAll(); renderInventory(); closeModal();
+});
+function closeModal(){ modal.classList.add('hidden'); modal.style.display='none'; editing = null; }
+
+// PLAY sounds
+function play(id){ try{ const a = document.getElementById(id); a.currentTime = 0; a.play(); }catch(e){} }
+
+// CHECKOUT flow (in-page)
+const checkoutScreen = document.getElementById('checkoutScreen');
+document.getElementById('checkoutBtn').addEventListener('click', goToCheckout);
+document.getElementById('backToPOS').addEventListener('click', ()=> { checkoutScreen.classList.add('hidden'); });
+document.getElementById('cancelCheckout').addEventListener('click', ()=> { checkoutScreen.classList.add('hidden'); });
+
+function goToCheckout(){
+  if(cart.length === 0){ alert('Cart is empty'); return; }
+  const coItems = document.getElementById('checkoutItems'); coItems.innerHTML = '';
+  cart.forEach(it => {
+    const div = document.createElement('div'); div.className = 'flex justify-between py-1 border-b';
+    div.innerHTML = `<div>${escapeHTML(it.name)} × ${it.qty}</div><div>$${fmt(it.price * it.qty)}</div>`;
+    coItems.appendChild(div);
+  });
+  const sub = cart.reduce((s,i)=> s + i.qty * i.price, 0);
+  const disc = parseFloat(document.getElementById('discountInput').value || 0);
+  const tax = sub * 0.12;
+  const total = Math.max(0, sub - disc + tax);
+  document.getElementById('co_sub').textContent = fmt(sub);
+  document.getElementById('co_disc').textContent = fmt(disc);
+  document.getElementById('co_tax').textContent = fmt(tax);
+  document.getElementById('co_total').textContent = fmt(total);
+  document.getElementById('co_tender').value = '';
+  document.getElementById('co_change').textContent = '0.00';
+  checkoutScreen.classList.remove('hidden');
+}
+
+// amount tendered calc
+document.getElementById('co_tender').addEventListener('input', ()=>{
+  const tender = parseFloat(document.getElementById('co_tender').value || 0);
+  const total = parseFloat(document.getElementById('co_total').textContent || 0);
+  const change = Math.max(0, tender - total);
+  document.getElementById('co_change').textContent = fmt(change);
+});
+
+// confirm payment
+document.getElementById('confirmPay').addEventListener('click', ()=>{
+  const total = parseFloat(document.getElementById('co_total').textContent || 0);
+  const method = document.getElementById('co_method').value;
+  const txn = { id: 't_'+Date.now(), time: new Date().toISOString(), items: cart, subtotal: Number(document.getElementById('co_sub').textContent), discount: Number(document.getElementById('co_disc').textContent), tax: Number(document.getElementById('co_tax').textContent), total, method };
+  txns.push(txn);
+  cart = []; saveAll(); renderCart(); renderTxns();
+  play('sndCheckout');
+  const w = window.open('', '_blank');
+  w.document.write('<pre style="font-family:monospace;">' + receiptText(txn) + '</pre>');
+  w.document.close();
+  w.print();
+  checkoutScreen.classList.add('hidden');
+  alert('Payment recorded — $' + fmt(total));
+});
+
+function receiptText(tx){
+  let out = '***** ProPOS Receipt *****\n'; out += 'Time: ' + new Date(tx.time).toLocaleString() + '\n'; out += '-----------------------------\n';
+  tx.items.forEach(i=> out += `${i.name} x${i.qty}  $${fmt(i.price*i.qty)}\n`);
+  out += '-----------------------------\n';
+  out += `Subtotal: $${fmt(tx.subtotal)}\n`;
+  out += `Discount: -$${fmt(tx.discount)}\n`;
+  out += `Tax: $${fmt(tx.tax)}\n`;
+  out += `Total: $${fmt(tx.total)}\n`;
+  out += `Payment: ${tx.method}\n`;
+  out += '***** Thank you *****\n';
+  return out;
+}
+
+// TRANSACTIONS view
+function renderTxns(){
+  const el = document.getElementById('txnsList'); el.innerHTML = '';
+  if(txns.length === 0){ el.innerHTML = '<div class="text-slate-500">No transactions yet</div>'; return; }
+  txns.slice().reverse().forEach(t=>{
+    const div = document.createElement('div'); div.className = 'p-2 border rounded flex justify-between items-start';
+    div.innerHTML = `<div><div class="font-medium">$${fmt(t.total)} • ${t.method}</div><div class="text-xs text-slate-500">${new Date(t.time).toLocaleString()}</div></div>
+      <div><button class="px-2 py-1 border rounded" onclick='downloadTxn("${t.id}")'>Export</button></div>`;
+    el.appendChild(div);
+  });
+}
+function downloadTxn(id){
+  const t = txns.find(x=>x.id===id); if(!t) return;
+  const blob = new Blob([receiptText(t)], { type: 'text/plain' }); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `receipt_${id}.txt`; a.click();
+}
+
+// UI handlers
+document.getElementById('clearCartBtn').addEventListener('click', clearCart);
+document.getElementById('printBtn').addEventListener('click', ()=>{ const txt = receiptText({ time:new Date().toISOString(), items: cart, subtotal: Number(document.getElementById('subtotal').textContent), discount: Number(document.getElementById('discountVal').textContent), tax: Number(document.getElementById('taxVal').textContent), total: Number(document.getElementById('totalVal').textContent), method: document.getElementById('payMethod').value }); const w = window.open(''); w.document.write('<pre>'+txt+'</pre>'); w.print(); });
+document.getElementById('exportBtn').addEventListener('click', ()=>{ if(txns.length===0) return alert('No transactions'); let csv = 'id,time,total,method,items\n'; txns.forEach(t=> csv += `${t.id},${t.time},${t.total},${t.method},"${JSON.stringify(t.items)}"\n`); const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='transactions.csv'; a.click(); });
+
+document.getElementById('seedBtn').addEventListener('click', ()=>{
+  const sample = [
+    { id: genId(), name:'500g Flour', price: 2.20, category:'Groceries', image:'https://images.unsplash.com/photo-1604908177522-9b1bef1b6f4e?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+    { id: genId(), name:'Hand Soap', price: 1.50, category:'Personal Care', image:'https://images.unsplash.com/photo-1583947582886-3b0c2f8ee8a8?q=80&w=800&auto=format&fit=crop&ixlib=rb-4.0.3&s=placeholder' },
+  ];
+  inventory = sample.concat(inventory); saveAll(); renderInventory();
+});
+
+// search & filter
+search.addEventListener('keydown', e => { if(e.key === 'Enter') renderInventory(); });
+categoryFilter.addEventListener('change', renderInventory);
+
+// transactions toggle view
+document.getElementById('viewTxns').addEventListener('click', ()=>{
+  const v = document.getElementById('txnsView');
+  v.classList.toggle('hidden'); renderTxns();
+});
+
+// expose some functions for inline onclicks
+window.openEdit = openEdit;
+window.addToCart = addToCart;
+window.deleteProduct = deleteProduct;
+window.quickAdd = (id)=> addToCart(id);
+
+// startup
+saveAll();
+renderInventory();
+renderCategories();
+renderCart();
+renderTxns();
+
+// helpers
+function escapeHTML(s){ return String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+</script>
+</body>
+</html>
